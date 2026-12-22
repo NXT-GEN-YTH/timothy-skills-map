@@ -354,7 +354,7 @@
               </div>
 
               <!-- Info Boxes -->
-              <div class="grid grid-cols-2 gap-2 text-[clamp(0.8rem,4.4cqw,1.125rem)] relative z-10">
+              <div class="grid grid-cols-[1.8fr_1fr] gap-2 text-[clamp(0.8rem,4.4cqw,1.125rem)] relative z-10">
                 <div class="flex flex-col items-center justify-center rounded-lg bg-black/35 px-3 py-2 text-center border border-white/10 min-w-0">
                   
                   <div id="backName" class="font-bold text-[#F9A91C] whitespace-nowrap">Student</div>
@@ -878,45 +878,82 @@
         }).join('');
       }
 
-      // Size a name so it fills its space on one line, whatever the letters or font.
-      // Cards have a fixed design size and are scaled as one unit, so a fit measured
-      // here is identical on phones and desktops.
-      function fitText(node, maxPx, minPx, overflowMode) {
-        if (!node || !node.parentElement) return;
+      // Size a name to fill its space. Cards have a fixed design size and are scaled
+      // as one unit, so a fit measured here is identical on phones and desktops.
+      function resetFit(node) {
+        ['whiteSpace','display','overflow','textOverflow','maxWidth','overflowWrap','textWrap','lineHeight','webkitLineClamp','webkitBoxOrient','margin'].forEach((k) => { node.style[k] = ''; });
+      }
+      function nameToHtml(text) {
+        const esc = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        // keep hyphenated names (Montgomery-Wellington) together on one line
+        return esc.replace(/\S*-\S*/g, '<span style="white-space:nowrap">$&</span>');
+      }
+      function availWidth(node) {
         const parent = node.parentElement;
         const cs = getComputedStyle(parent);
-        const avail = parent.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 6;
+        return parent.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 6;
+      }
+      // Front card: one line if it can stay large, otherwise two balanced lines.
+      function fitFrontName(node) {
+        if (!node || !node.parentElement) return;
+        const text = node.textContent;
+        node.innerHTML = nameToHtml(text);
+        const avail = availWidth(node);
         if (avail <= 0) return; // card is hidden right now
+        resetFit(node);
         node.style.whiteSpace = 'nowrap';
         node.style.display = 'inline-block';
-        node.style.overflow = '';
-        node.style.textOverflow = '';
-        node.style.maxWidth = '';
-        node.style.overflowWrap = '';
         node.style.fontSize = '100px';
         const w100 = node.offsetWidth;
         if (!w100) return;
         const ideal = Math.floor((100 * avail) / w100);
-        const size = Math.max(minPx, Math.min(maxPx, ideal));
-        node.style.fontSize = size + 'px';
-        if (ideal < minPx) {
-          if (overflowMode === 'wrap') {
-            // extremely long name: allow two lines at the smallest size
-            node.style.whiteSpace = 'normal';
-            node.style.display = 'block';
-            node.style.overflowWrap = 'anywhere';
-          } else if (overflowMode === 'ellipsis') {
-            // extremely long name: cut off with an ellipsis at the smallest size
-            node.style.display = 'block';
-            node.style.overflow = 'hidden';
-            node.style.textOverflow = 'ellipsis';
-            node.style.maxWidth = avail + 'px';
-          }
+        if (ideal >= 32) {
+          node.style.fontSize = Math.min(50, ideal) + 'px';
+          return;
+        }
+        // two lines, balanced, largest size that fits without splitting a word
+        node.style.whiteSpace = 'normal';
+        node.style.display = 'block';
+        node.style.textWrap = 'balance';
+        node.style.lineHeight = '1.1';
+        let size = 32;
+        for (; size >= 20; size--) {
+          node.style.fontSize = size + 'px';
+          const lines = Math.round(node.scrollHeight / (size * 1.1));
+          if (node.scrollWidth <= node.clientWidth + 1 && lines <= 2) break;
+        }
+        if (size < 20) {
+          // extremely long: smallest size, cut off after two lines
+          node.style.fontSize = '20px';
+          node.style.overflow = 'hidden';
+          node.style.display = '-webkit-box';
+          node.style.webkitBoxOrient = 'vertical';
+          node.style.webkitLineClamp = '2';
+        }
+      }
+      // Back card: one line, shrinking to fit, cut off with an ellipsis only if extreme.
+      function fitBackName(node) {
+        if (!node || !node.parentElement) return;
+        const avail = availWidth(node);
+        if (avail <= 0) return;
+        resetFit(node);
+        node.style.whiteSpace = 'nowrap';
+        node.style.display = 'inline-block';
+        node.style.fontSize = '100px';
+        const w100 = node.offsetWidth;
+        if (!w100) return;
+        const ideal = Math.floor((100 * avail) / w100);
+        node.style.fontSize = Math.max(11, Math.min(18, ideal)) + 'px';
+        if (ideal < 11) {
+          node.style.display = 'block';
+          node.style.overflow = 'hidden';
+          node.style.textOverflow = 'ellipsis';
+          node.style.maxWidth = avail + 'px';
         }
       }
       function fitNames() {
-        fitText(el.cardName, 50, 20, 'wrap');
-        fitText(document.getElementById('backName'), 18, 11, 'ellipsis');
+        fitFrontName(el.cardName);
+        fitBackName(document.getElementById('backName'));
       }
 
       function applyViewMode() {
